@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini-Craft Básico</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #add8e6;
+            font-family: Arial, sans-serif;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 1.2em;
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            pointer-events: none;
+            z-index: 9;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="instructions">
+        <h1>Mini-Craft Básico</h1>
+        <p>Haz clic en esta ventana para jugar</p>
+        <p>
+            <b>W, A, S, D:</b> Moverse<br>
+            <b>Clic Izquierdo:</b> Destruir Bloque<br>
+            <b>Clic Derecho:</b> Poner Bloque<br>
+            <b>ESC:</b> Liberar el mouse
+        </p>
+    </div>
+
+    <div id="crosshair">+</div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        let scene, camera, renderer, controls;
+        let clock;
+        let raycaster;
+        let pointer;
+
+        const velocity = new THREE.Vector3();
+        const direction = new THREE.Vector3();
+        let moveForward = false;
+        let moveBackward = false;
+        let moveLeft = false;
+        let moveRight = false;
+        let moveUp = false;
+        let moveDown = false;
+
+        const objects = [];
+
+        const cubeGeometry = new THREE.BoxGeometry(1, 1, 1);
+        const grassMaterial = new THREE.MeshLambertMaterial({ color: 0x00ff00 });
+        const stoneMaterial = new THREE.MeshLambertMaterial({ color: 0x808080 });
+
+        const instructions = document.getElementById('instructions');
+        const crosshair = document.getElementById('crosshair');
+
+        init();
+        animate();
+
+        function init() {
+            clock = new THREE.Clock();
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xadd8e6);
+            scene.fog = new THREE.Fog(0xadd8e6, 0, 15);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.y = 1.5;
+            camera.position.z = 3;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            controls = new PointerLockControls(camera, document.body);
+            
+            instructions.addEventListener('click', () => {
+                controls.lock();
+            });
+
+            controls.addEventListener('lock', () => {
+                instructions.style.display = 'none';
+                crosshair.style.display = 'block';
+            });
+
+            controls.addEventListener('unlock', () => {
+                instructions.style.display = 'block';
+                crosshair.style.display = 'none';
+            });
+
+            scene.add(controls.getObject());
+
+            raycaster = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 10);
+            pointer = new THREE.Vector2(0, 0);
+
+            const ambientLight = new THREE.AmbientLight(0x606060, 1.0);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0);
+            directionalLight.position.set(1, 0.75, 0.5).normalize();
+            scene.add(directionalLight);
+
+            const groundSize = 20;
+            for (let x = -groundSize / 2; x < groundSize / 2; x++) {
+                for (let z = -groundSize / 2; z < groundSize / 2; z++) {
+                    const block = new THREE.Mesh(cubeGeometry, grassMaterial);
+                    block.position.set(x + 0.5, -0.5, z + 0.5);
+                    scene.add(block);
+                    objects.push(block);
+                }
+            }
+
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            document.addEventListener('mousedown', onMouseDown);
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+
+            if (controls.isLocked === true) {
+                velocity.y = 0;
+
+                direction.z = Number(moveForward) - Number(moveBackward);
+                direction.x = Number(moveRight) - Number(moveLeft);
+                direction.normalize();
+
+                const speed = 5.0 * delta;
+
+                if (moveForward || moveBackward) velocity.z = direction.z * speed;
+                if (moveLeft || moveRight) velocity.x = direction.x * speed;
+                if (moveUp) velocity.y = speed;
+                if (moveDown) velocity.y = -speed;
+                
+                controls.moveRight(velocity.x);
+                controls.moveForward(velocity.z);
+
+                controls.getObject().position.y += velocity.y;
+
+                velocity.x = 0;
+                velocity.z = 0;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onKeyDown(event) {
+            switch (event.code) {
+                case 'ArrowUp':
+                case 'KeyW':
+                    moveForward = true;
+                    break;
+                case 'ArrowLeft':
+                case 'KeyA':
+                    moveLeft = true;
+                    break;
+                case 'ArrowDown':
+                case 'KeyS':
+                    moveBackward = true;
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    moveRight = true;
+                    break;
+                case 'Space':
+                    moveUp = true;
+                    break;
+                case 'ShiftLeft':
+                    moveDown = true;
+                    break;
+            }
+        }
+
+        function onKeyUp(event) {
+            switch (event.code) {
+                case 'ArrowUp':
+                case 'KeyW':
+                    moveForward = false;
+                    break;
+                case 'ArrowLeft':
+                case 'KeyA':
+                    moveLeft = false;
+                    break;
+                case 'ArrowDown':
+                case 'KeyS':
+                    moveBackward = false;
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    moveRight = false;
+                    break;
+                case 'Space':
+                    moveUp = false;
+                    break;
+                case 'ShiftLeft':
+                    moveDown = false;
+                    break;
+            }
+        }
+
+        function onMouseDown(event) {
+            if (!controls.isLocked) return;
+
+            raycaster.setFromCamera(pointer, camera);
+
+            const intersects = raycaster.intersectObjects(objects, false);
+
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+
+                if (event.button === 0) {
+                    if (objects.length <= 1) return;
+
+                    scene.remove(intersect.object);
+                    
+                    objects.splice(objects.indexOf(intersect.object), 1);
+                }
+
+                if (event.button === 2) {
+                    const newBlock = new THREE.Mesh(cubeGeometry, stoneMaterial);
+                    
+                    newBlock.position.copy(intersect.object.position);
+                    
+                    newBlock.position.add(intersect.face.normal);
+
+                    scene.add(newBlock);
+                    objects.push(newBlock);
+                }
+            }
+        }
+        
+        document.addEventListener('contextmenu', (event) => event.preventDefault());
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+    </script>
+</body>
+</html>
+
